@@ -243,6 +243,31 @@
     eq(r.dataVersion, C.DATA_VERSION); eq(r.sessions, []); eq(r.zones[0].futurChamp, 42, 'champ inconnu conservé'); eq(r.settings.program.attaque.weeks, 4);
   });
 
+  // ---------- V2 : événements, indisponibilités et migration
+  test('V2', 'Indisponibilité : toutes les zones sont décalées', function () {
+    var ev=C.normalizeEvent({type:'absence',title:'Voyage',start:'2027-01-04',end:'2027-01-08'});
+    var st={settings:SET,zones:[Z({id:'z1'}),Z({id:'z2'})],sessions:[],events:[ev]};
+    var days=C.planDays(st,'2027-01-04',12);
+    eq(days[0].date,'2027-01-09');eq(days[0].zones.length,2);
+    ok(!days.some(function(d){return d.date<='2027-01-08';}));
+  });
+  test('V2','Événement soleil : avertissement sans blocage automatique',function(){
+    var e=C.normalizeEvent({type:'soleil',title:'Jardin',start:'2027-01-05',end:'2027-01-05'});
+    ok(!e.blocks);ok(C.eventWarnings(e,[SS('z1','2027-01-04')]).length>0);
+    ok(!C.blockedOn([e],'2027-01-05'));
+  });
+  test('V2','Brûlure et rougeur légère : pas de montée de niveau',function(){
+    var z=Z(), ss=[SS('z1','2027-02-16',{pain:1,reaction:'legere',regrowth:'pareil'})];
+    eq(C.levelSuggestion(z,ss).kind,'same');
+    var x=C.proposalsFor(z,ss,SET,'2027-02-17').find(function(p){return p.type==='extend';});
+    ok(x);eq(x.action.setLevel,null);
+  });
+  test('V2','Migration V1 vers V2 sans perte de séances ni réglages',function(){
+    var old=sample();var migrated=C.migrateData({dataVersion:1,zones:old.zones,sessions:old.sessions,settings:old.settings});
+    eq(migrated.dataVersion,2);eq(migrated.events,[]);eq(migrated.sessions,old.sessions);eq(migrated.settings,old.settings);
+    var backup=C.parseBackup(JSON.stringify(C.makeBackup(Object.assign({},migrated,{events:[C.normalizeEvent({type:'absence',title:'Voyage',start:'2027-01-04',end:'2027-01-05'})]}))));
+    eq(backup.events.length,1);
+  });
   // ---------- Stockage (navigateur uniquement)
   var IS_BROWSER = typeof indexedDB !== 'undefined' && !!root.AppDB;
   if (IS_BROWSER) {

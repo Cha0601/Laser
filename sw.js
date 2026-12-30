@@ -1,9 +1,9 @@
 /* Éclat · fonctionnement hors ligne.
    À CHAQUE NOUVELLE VERSION : le numéro ci-dessous change, ce qui déclenche la mise à jour. */
-var VERSION = '1.0.0';
+var VERSION = '2.0.0';
 var CACHE = 'eclat-ipl-' + VERSION;
 var FILES = ['./', 'index.html', 'styles.css', 'data.js', 'core.js', 'db.js', 'app.js', 'manifest.webmanifest',
-  'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'tests.html', 'tests.js'];
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'tests.html', 'tests.js', 'corps-face.png', 'corps-dos.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

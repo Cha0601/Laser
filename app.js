@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   var C = window.Core, D = window.Data, DB = window.AppDB;
-  var S = null; // { settings, zones, sessions, meta }
-  var ui = { view: 'today', zoneId: null, calMonth: null, calDay: null, reg: null, waiting: false, persisted: null };
+  var S = null; // { settings, zones, sessions, events, meta }
+  var ui = { view: 'today', zoneId: null, calMonth: null, calDay: null, reg: null, waiting: false, persisted: null, bodyMode: 'programme', bodySide: 'face' };
 
   // ---------- Petits outils
   function $(s, r) { return (r || document).querySelector(s); }
@@ -66,11 +66,11 @@
     await DB.open();
     var raw = await DB.loadRaw(), state;
     if (!raw.meta.dataVersion && raw.zones.length === 0) {
-      state = C.normalizeState({ dataVersion: C.DATA_VERSION, settings: {}, zones: C.seedZones(D.CATALOGUE), sessions: [] });
+      state = C.normalizeState({ dataVersion: C.DATA_VERSION, settings: {}, zones: C.seedZones(D.CATALOGUE), sessions: [], events: [] });
       await DB.replaceAll(state, { createdAt: new Date().toISOString() });
       raw.meta.createdAt = new Date().toISOString();
     } else {
-      var v = raw.meta.dataVersion || 0, obj = { dataVersion: v, settings: raw.meta.settings, zones: raw.zones, sessions: raw.sessions };
+      var v = raw.meta.dataVersion || 0, obj = { dataVersion: v, settings: raw.meta.settings, zones: raw.zones, sessions: raw.sessions, events: raw.events };
       if (v < C.DATA_VERSION) {
         // Copie de sécurité avant migration : aucune donnée n'est perdue.
         await DB.setMeta('copieAvantMigration_v' + v, { at: new Date().toISOString(), data: obj });
@@ -81,11 +81,11 @@
       state.zones = C.ensureCatalogueZones(state.zones, D.CATALOGUE);
       if (state.zones.length !== before) await DB.putMany(state.zones.slice(before).map(function (z) { return { store: 'zones', value: z }; }));
     }
-    S = { settings: state.settings, zones: state.zones, sessions: state.sessions, meta: raw.meta };
+    S = { settings: state.settings, zones: state.zones, sessions: state.sessions, events: state.events, meta: raw.meta };
   }
 
   // ---------- Navigation
-  var TITLES = { today: "Aujourd'hui", calendar: 'Calendrier', zones: 'Zones', conseils: 'Conseils & notice', reglages: 'Réglages' };
+  var TITLES = { today: "Aujourd'hui", calendar: 'Calendrier', zones: 'Zones', conseils: 'Conseils & notice', reglages: 'Réglages', corps: 'Mon corps' };
   function go(view, zoneId) {
     ui.view = view; ui.zoneId = zoneId || null;
     render(); window.scrollTo(0, 0);
@@ -95,7 +95,7 @@
     var v = ui.view, html;
     if (v === 'zone' && !zone(ui.zoneId)) v = ui.view = 'zones';
     html = v === 'today' ? viewToday() : v === 'calendar' ? viewCalendar() : v === 'zones' ? viewZones() :
-      v === 'zone' ? viewZone(zone(ui.zoneId)) : v === 'conseils' ? viewConseils() : viewReglages();
+      v === 'zone' ? viewZone(zone(ui.zoneId)) : v === 'corps' ? viewCorps() : v === 'conseils' ? viewConseils() : viewReglages();
     $('#main').innerHTML = html;
     var navKey = v === 'zone' ? 'zones' : v;
     $$('[data-nav]').forEach(function (b) { b.classList.toggle('active', b.dataset.nav === navKey); });
@@ -153,9 +153,10 @@
   }
   function viewToday() {
     var t = T(), act = byStatus('active');
-    var due = act.filter(function (z) { var s = st(z); return s.due && !s.doneToday; });
+    var due = act.filter(function (z) { var s = st(z); return s.due && !s.doneToday && !C.blockedOn(S.events,T()); });
     var doneToday = S.sessions.filter(function (s) { return s.date === t; });
     var props = allProposals(), html = '';
+    if(C.blockedOn(S.events,t)) html += '<div class="banner accent">⏸️ Indisponibilité aujourd’hui : les séances sont reportées.</div>'; 
     html += '<header class="page-head"><div class="eyebrow">' + cap(fmtLong(t)) + '</div><h1>Aujourd\'hui</h1></header>' + banners();
     if (act.length && !S.sessions.length && !S.meta.patchTestDone) {
       html += '<div class="banner soft"><div>🧪 <b>Toute première utilisation ?</b> La notice de l\'Air 2 demande de tester l\'appareil sur une petite surface de peau et de vérifier la réaction après 2 heures avant de continuer.</div><button class="btn sm" data-act="patchDone">C\'est fait</button></div>';
@@ -167,7 +168,7 @@
         due.map(dueRow).join('') + '<button class="btn primary xl" data-act="openBilan">✓ J\'ai fait ma séance</button>';
     } else if (act.length) {
       var next = C.planDays(S, C.addDays(t, 1), 120)[0];
-      html += '<h2>Rien de prévu aujourd\'hui 🌿</h2>' + (next ? '<p>Prochaine séance <b>' + rel(next.date) + '</b> : ' + next.zones.map(function (z) { return esc(z.name); }).join(', ') + '.</p>' : '<p class="muted">Aucune séance à venir.</p>') +
+      html += '<h2>'+(C.blockedOn(S.events,t)?'Journée indisponible ⏸️':'Rien de prévu aujourd\'hui 🌿')+'</h2>' + (next ? '<p>Prochaine séance <b>' + rel(next.date) + '</b> : ' + next.zones.map(function (z) { return esc(z.name); }).join(', ') + '.</p>' : '<p class="muted">Aucune séance à venir.</p>') +
         '<button class="btn ghost" data-act="openBilan">Enregistrer quand même une séance</button>';
     } else {
       html += '<h2>Bienvenue dans Éclat ✨</h2><p>Ton suivi d\'épilation à la lumière pulsée, zone par zone. Commence par lancer une zone : l\'appli calculera ensuite toutes tes dates.</p>';
@@ -261,8 +262,8 @@
     showAfterSave(ids, props, !!editId);
   }
   function showAfterSave(ids, props, edited) {
-    var html = '<h2>' + (edited ? 'Séance modifiée ✓' : 'Séance enregistrée ✓') + '</h2>' +
-      ids.map(function (id) { var z = zone(id), n = C.nextDue(z, S.sessions, S.settings); return '<div class="zrow">' + dot(z) + '<div class="zmain"><b>' + esc(z.name) + '</b><div class="muted">' + (n ? 'Prochaine séance ' + rel(n) + ' (' + fmtFull(n) + ')' : '—') + '</div></div></div>'; }).join('');
+    var html = '<h2>' + (edited ? 'Séance modifiée ✓' : 'Séance enregistrée ✓') + '</h2><p class="muted">Voici ton bilan et les conseils pour la prochaine séance.</p>' +
+      ids.map(function (id) { var z = zone(id), n = C.nextDue(z, S.sessions, S.settings); if(n) n=C.nextAvailable(n,S.events); return '<div class="zrow">' + dot(z) + '<div class="zmain"><b>' + esc(z.name) + '</b><div class="muted">' + (function(){var l=C.sessionsOf(id,S.sessions),x=l[l.length-1];var advice=C.levelSuggestion(z,l);return x?'Niveau '+x.level+'/5 · Douleur '+x.pain+'/5 · '+esc(reactOf(x.reaction).label)+'<br><b>Prochain niveau : '+(advice.level||'pause')+'</b> · '+esc(advice.reason)+'<br>':'';})() + (n ? 'Prochaine séance ' + rel(n) + ' (' + fmtFull(n) + ')' : '—') + '</div></div></div>'; }).join('');
     if (props.length) html += '<h3 class="mt">Propositions</h3>' + props.map(proposalCard).join('');
     html += '<div class="callout">🧴 Après la séance : gel d\'aloe vera ou crème neutre, et pas de soleil direct sur les zones traitées (au moins 24 à 48 h).</div>' +
       '<button class="btn primary xl" data-act="closeSheet">Terminer</button>';
@@ -288,7 +289,7 @@
       var d = C.addDays(start, i), items = plan[d] || [];
       if (i === 35 && d >= nextMonth) break;
       cells += '<button class="cell' + (d.slice(0, 7) !== m ? ' other' : '') + (d === t ? ' today' : '') + (d === sel ? ' sel' : '') + '" data-act="calDay" data-date="' + d + '"><span class="num">' + (+d.slice(8)) + '</span><span class="dots">' +
-        items.slice(0, 8).map(function (it) { var z = zone(it.zoneId); return '<i class="cd ' + it.status + '" style="--c:' + esc(z ? z.color : '#999') + '"></i>'; }).join('') + '</span></button>';
+        items.slice(0, 8).map(function (it) { var z = zone(it.zoneId); return '<i class="cd ' + it.status + '" style="--c:' + esc(z ? z.color : '#999') + '"></i>'; }).join('') + '</span><span class="cal-flags">' + (S.events.some(function(e){return C.eventOn(e,d);}) ? '✦' : '') + (C.solarPrecautions(S.sessions,d).length ? '☀' : '') + '</span></button>';
     }
     var act = sortZ(S.zones.filter(function (z) { return z.status === 'active' || z.status === 'paused'; }));
     return '<header class="page-head"><div class="eyebrow">Planning</div><h1>Calendrier</h1></header>' + banners() +
@@ -296,12 +297,16 @@
       '<div class="cal-grid wd">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="cal-grid">' + cells + '</div>' +
       '<div class="legend"><span><i class="cd fait" style="--c:var(--accent)"></i>fait</span><span><i class="cd prevu" style="--c:var(--accent)"></i>prévu</span><span><i class="cd rate" style="--c:var(--accent)"></i>raté / en retard</span></div>' +
       (act.length ? '<div class="legend zl">' + act.map(function (z) { return '<span>' + dot(z) + esc(z.name) + '</span>'; }).join('') + '</div>' : '') +
-      '<div class="row gap"><button class="btn ghost sm" data-act="calToday">Aujourd\'hui</button><button class="btn ghost sm" data-act="exportIcs">📅 Exporter vers Calendrier</button></div></section>' +
+      '<div class="row gap"><button class="btn primary sm" data-act="newEvent">＋ Événement</button><button class="btn ghost sm" data-act="calToday">Aujourd\'hui</button><button class="btn ghost sm" data-act="exportIcs">📅 Exporter vers Calendrier</button></div></section>' +
       '<section class="card dayd">' + dayDetail(sel, plan[sel] || []) + '</section></div>';
   }
   function dayDetail(d, items) {
     var t = T(), html = '<h2>' + cap(fmtLong(d)) + '</h2>';
-    if (!items.length) return html + '<p class="muted">Aucune séance ce jour-là.</p>';
+    var evs = S.events.filter(function(e){return C.eventOn(e,d);});
+    html += evs.map(function(e){return '<div class="event-row"><b>'+(e.blocks?'⏸️ ':'✦ ')+esc(e.title)+'</b><div class="muted">'+esc(e.note)+'</div><button class="btn ghost sm" data-act="editEvent" data-id="'+e.id+'">Modifier</button></div>';}).join('');
+    var solar=C.solarPrecautions(S.sessions,d);
+    if(solar.length) html += '<div class="callout">☀️ Précaution UV après séance : protège les zones traitées et évite le soleil direct pendant 48 h.</div>';
+    if (!items.length) return html + '<p class="muted">Aucune séance ce jour-là.</p><button class="btn ghost sm" data-act="newEvent" data-date="'+d+'">＋ Ajouter un événement</button>';
     html += items.map(function (it) {
       var z = zone(it.zoneId); if (!z) return '';
       var body = '';
@@ -314,6 +319,7 @@
       else body = '<span class="chip late">' + (it.late ? 'En retard' : 'Raté') + '</span><div class="muted">' + (it.late ? 'Pas de rattrapage en double : fais-la dès que possible, le planning repartira de la date réelle.' : 'Séance faite plus tard que prévu.') + '</div>';
       return '<div class="zrow">' + dot(z) + '<div class="zmain"><div class="zline"><button class="linklike zname" data-act="openZone" data-zone="' + z.id + '">' + esc(z.name) + '</button>' + body + '</div></div></div>';
     }).join('');
+    html += '<button class="btn ghost sm" data-act="newEvent" data-date="'+d+'">＋ Ajouter un événement</button>';
     if (d === t && items.some(function (i) { return i.status === 'prevu' || i.late; })) html += '<button class="btn primary xl" data-act="openBilan">✓ J\'ai fait ma séance</button>';
     return html;
   }
@@ -355,6 +361,7 @@
     var facts = [];
     if (z.launchDate) facts.push(['Lancement', fmtFull(z.launchDate)]);
     if (z.status === 'active') {
+      if(s.next) s.next=C.nextAvailable(s.next,S.events);
       facts.push(['Phase', s.phase === 'avant' ? 'Démarre ' + rel(z.launchDate) : D.PHASES[s.phase].label + ' · semaine ' + s.week]);
       facts.push(['Prochaine séance', s.next ? (s.overdue ? "Aujourd'hui (prévue " + rel(s.next) + ')' : cap(rel(s.next))) : '—']);
       facts.push(['Rythme actuel', 'tous les ' + s.interval + ' jours']);
@@ -431,6 +438,48 @@
       (z.customProgram ? '<button class="btn ghost" data-act="resetZoneProgram" data-zone="' + id + '">Revenir au programme de base</button>' : ''));
   }
 
+  // ---------- Corps interactif : points de sélection superposés à l'illustration
+  var BODY_SPOTS = [
+    ['aisselles',35,22,'face'],['maillot_integral',50,47,'face'],['maillot_classique',50,44,'face'],
+    ['jambes',40,70,'face'],['demi_jambes',39,77,'face'],['cuisses',60,57,'face'],
+    ['bras',24,33,'face'],['avant_bras',76,36,'face'],['ventre',50,35,'face'],
+    ['torse',50,25,'face'],['mains',18,48,'face'],['pieds',40,95,'face'],
+    ['levre',50,9,'face'],['menton',50,12,'face'],['joues',43,10,'face'],
+    ['dos',50,30,'dos'],['bas_dos',50,40,'dos'],['fesses',50,51,'dos'],['nuque',50,15,'dos']
+  ];
+  function bodyColor(z) {
+    if(ui.bodyMode === 'resultats') {
+      var list=C.sessionsOf(z.id,S.sessions), last=list[list.length-1];
+      return !last || last.regrowth==='premiere' ? '#B9B2AD' :
+        ({plus:'#C87568',pareil:'#D9B17B',un_peu_moins:'#B2C79E',beaucoup_moins:'#73AD91',presque_rien:'#3E9B79'}[last.regrowth] || '#B9B2AD');
+    }
+    return ({inactive:'#B9B2AD',paused:'#A88EC6',done:'#7B9DBB'}[z.status] ||
+      ({avant:'#B9B2AD',attaque:'#E28E78',consolidation:'#E3B765',entretien:'#70B59B'}[st(z).phase]));
+  }
+  function viewCorps() {
+    var side=ui.bodySide, spots=BODY_SPOTS.filter(function(a){return a[3]===side;});
+    var active=sortZ(S.zones.filter(function(z){return z.status!=='inactive';}));
+    return '<header class="page-head"><div class="eyebrow">Ta progression en un regard</div><h1>Mon corps</h1></header>'+
+      '<section class="card"><p class="muted">Touche une pastille pour ouvrir la fiche de la zone. Les couleurs représentent ton programme ou les observations de repousse, pas une mesure médicale.</p>'+
+      '<div class="body-toolbar"><button class="btn '+(side==='face'?'primary':'')+'" data-act="bodySide" data-side="face">De face</button><button class="btn '+(side==='dos'?'primary':'')+'" data-act="bodySide" data-side="dos">De dos</button></div>'+
+      '<div class="body-toolbar"><button class="btn sm '+(ui.bodyMode==='programme'?'primary':'')+'" data-act="bodyMode" data-mode="programme">Programme</button><button class="btn sm '+(ui.bodyMode==='resultats'?'primary':'')+'" data-act="bodyMode" data-mode="resultats">Résultats</button></div>'+
+      '<div class="body-map"><img src="'+(side==='face'?'corps-face.png':'corps-dos.png')+'" alt="Illustration anatomique de '+(side==='face'?'face':'dos')+'">'+
+      spots.map(function(a){var z=zone(a[0]);return z?'<button class="body-spot" style="left:'+a[1]+'%;top:'+a[2]+'%;--spot:'+bodyColor(z)+'" data-act="openZone" data-zone="'+z.id+'" aria-label="'+esc(z.name)+'" title="'+esc(z.name)+'"></button>':'';}).join('')+'</div>'+
+      '<div class="body-legend">'+(ui.bodyMode==='programme'?'⚪ Non lancée · 🟠 Attaque · 🟡 Consolidation · 🟢 Entretien · 🟣 Pause':'Rouge : plus de repousse · Vert : moins de repousse · Gris : pas de bilan')+'</div></section>'+
+      '<section class="card list"><h2>Mes zones actives</h2>'+(active.length?active.map(zoneListRow).join(''):'<p class="muted">Lance une zone depuis l’onglet Zones.</p>')+'</section>';
+  }
+  function eventForm(id, date) {
+    var e=id?S.events.find(function(x){return x.id===id;}):null, d=date||T();
+    var options=[['absence','⏸️ Indisponibilité complète'],['soleil','☀️ Exposition solaire'],['plage','🏖️ Plage / vacances'],['bronzage','🌞 Bronzage'],['personnel','📝 Autre événement']];
+    openSheet('<h2>'+(e?'Modifier':'Ajouter')+' un événement</h2><p class="muted">Une indisponibilité reporte les séances de toutes les zones. Les événements soleil et bronzage affichent des précautions et des suggestions, sans décaler automatiquement.</p>'+
+      '<div class="field"><div class="flabel">Type</div><select class="inp" id="ev-type">'+options.map(function(x){return '<option value="'+x[0]+'"'+((e?e.type:'absence')===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><div class="flabel">Titre</div><input class="inp" id="ev-title" value="'+esc(e?e.title:'Indisponibilité')+'"></div>'+
+      '<div class="field"><div class="flabel">Du</div><input type="date" class="inp" id="ev-start" value="'+(e?e.start:d)+'"></div>'+
+      '<div class="field"><div class="flabel">Au (inclus)</div><input type="date" class="inp" id="ev-end" value="'+(e?e.end:d)+'"></div>'+
+      '<div class="field"><div class="flabel">Note facultative</div><textarea class="inp" id="ev-note">'+esc(e?e.note:'')+'</textarea></div>'+
+      '<button class="btn primary xl" data-act="saveEvent" data-id="'+(id||'')+'">Enregistrer</button>'+
+      (e?'<button class="btn danger-ghost" data-act="deleteEvent" data-id="'+id+'">Supprimer cet événement</button>':''));
+  }
   // ---------- Conseils
   function viewConseils() {
     return '<header class="page-head"><div class="eyebrow">Ulike Air 2</div><h1>Conseils & notice</h1></header>' +
@@ -477,7 +526,7 @@
   }
   async function doBackup() {
     var meta = { lastBackupAt: S.meta.lastBackupAt || null, icsExport: S.meta.icsExport || null, patchTestDone: !!S.meta.patchTestDone, createdAt: S.meta.createdAt || null };
-    var data = C.makeBackup({ settings: S.settings, zones: S.zones, sessions: S.sessions }, meta);
+    var data = C.makeBackup({ settings: S.settings, zones: S.zones, sessions: S.sessions, events: S.events }, meta);
     var res = await shareOrDownload('eclat-sauvegarde-' + T() + '.json', JSON.stringify(data, null, 2), 'application/json');
     if (res === 'cancel') return;
     await setMeta('lastBackupAt', new Date().toISOString());
@@ -488,12 +537,12 @@
     try { st2 = C.parseBackup(text); } catch (e) { alert(e.message); return; }
     var n = st2.sessions.length, nz = st2.zones.filter(function (z) { return z.status !== 'inactive'; }).length;
     if (!confirm('Restaurer cette sauvegarde ?\n\n• ' + plural(n, 'séance') + '\n• ' + plural(nz, 'zone') + ' lancée(s)\n\nTes données actuelles seront remplacées (une copie de sécurité est gardée dans l\'appli).')) return;
-    await DB.setMeta('copieAvantRestauration', { at: new Date().toISOString(), data: { dataVersion: C.DATA_VERSION, settings: S.settings, zones: S.zones, sessions: S.sessions } });
+    await DB.setMeta('copieAvantRestauration', { at: new Date().toISOString(), data: { dataVersion: C.DATA_VERSION, settings: S.settings, zones: S.zones, sessions: S.sessions, events: S.events } });
     st2.zones = C.ensureCatalogueZones(st2.zones, D.CATALOGUE);
     var keep = {}; ['lastBackupAt', 'icsExport', 'patchTestDone', 'createdAt'].forEach(function (k) { if (st2.meta[k] != null) keep[k] = st2.meta[k]; });
     await DB.replaceAll(st2, keep);
     Object.assign(S.meta, keep);
-    S.settings = st2.settings; S.zones = st2.zones; S.sessions = st2.sessions;
+    S.settings = st2.settings; S.zones = st2.zones; S.sessions = st2.sessions; S.events = st2.events;
     toast('Sauvegarde restaurée ✓'); go('today');
   }
   async function doExportIcs() {
@@ -537,6 +586,22 @@
 
   // ---------- Actions
   var A = {
+    bodySide: function(d){ui.bodySide=d.side;render();},
+    bodyMode: function(d){ui.bodyMode=d.mode;render();},
+    newEvent: function(d){eventForm(null,d.date);},
+    editEvent: function(d){eventForm(d.id);},
+    saveEvent: async function(d){
+      var type=$('#ev-type').value, start=$('#ev-start').value, end=$('#ev-end').value;
+      var old=d.id?S.events.find(function(e){return e.id===d.id;}):null;
+      var e=C.normalizeEvent({id:old?old.id:null,createdAt:old?old.createdAt:null,type:type,start:start,end:end,
+        title:$('#ev-title').value.trim() || type,note:$('#ev-note').value.trim(),blocks:type==='absence'});
+      var warnings=C.eventWarnings(e,S.sessions);
+      await DB.put('events',e);
+      if(old) S.events[S.events.findIndex(function(x){return x.id===old.id;})]=e; else S.events.push(e);
+      closeSheet();render();toast('Événement enregistré ✓');
+      if(warnings.length) openSheet('<h2>Précautions à connaître</h2><div class="callout">'+warnings.map(esc).join('<br><br>')+'</div><button class="btn primary xl" data-act="closeSheet">Compris</button>');
+    },
+    deleteEvent: async function(d){if(!confirm('Supprimer cet événement ?'))return;await DB.del('events',d.id);S.events=S.events.filter(function(x){return x.id!==d.id;});closeSheet();render();},
     closeSheet: closeSheet,
     openBilan: function () { openBilan(); },
     openBilanZone: function (d) { openBilan(d.zone); },

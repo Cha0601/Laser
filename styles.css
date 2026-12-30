@@ -190,3 +190,16 @@ textarea.inp{min-height:70px;resize:vertical}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--text);color:var(--bg);padding:12px 20px;border-radius:14px;font-size:15px;opacity:0;transition:all .3s;z-index:80;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.err{background:var(--late);color:#fff}
+
+/* V2 : carte anatomique, calendrier enrichi et interactions tactiles */
+.body-toolbar{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.body-map{position:relative;width:min(100%,410px);margin:12px auto;border-radius:28px;background:linear-gradient(150deg,var(--bg2),var(--accent-soft));overflow:hidden;line-height:0}
+.body-map img{width:100%;display:block;height:auto;object-fit:contain}
+.body-spot{position:absolute;width:26px;height:26px;transform:translate(-50%,-50%);border-radius:50%;background:var(--spot);border:3px solid #fff;box-shadow:0 0 0 2px rgba(70,40,20,.23),0 3px 9px #0004;cursor:pointer;touch-action:manipulation}
+.body-spot:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+.body-spot:active{transform:translate(-50%,-50%) scale(1.2)}
+.body-legend{text-align:center;color:var(--muted);font-size:14px;line-height:1.8;margin-top:12px}
+.cal-flags{font-size:13px;color:var(--accent);margin-top:1px;line-height:1}
+.event-row{background:var(--accent-soft);border-radius:14px;padding:12px;margin:10px 0}
+.event-row .btn{margin-top:8px}
+@media(max-width:430px){.tabbar button{font-size:10px}.tabbar button span{font-size:19px}.app{padding-left:12px;padding-right:12px}.body-spot{width:23px;height:23px}}

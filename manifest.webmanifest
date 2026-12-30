@@ -1,16 +1,1 @@
-{
-  "name": "Éclat · suivi IPL",
-  "short_name": "Éclat",
-  "description": "Suivi personnel des séances d'épilation à la lumière pulsée, zone par zone.",
-  "lang": "fr",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "any",
-  "background_color": "#F7F1ED",
-  "theme_color": "#F7F1ED",
-  "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
-  ]
-}
+{"name":"Éclat · suivi IPL","short_name":"Éclat","lang":"fr","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#F7EAE2","theme_color":"#F7F1ED","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

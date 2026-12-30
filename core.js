@@ -3,8 +3,8 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.0.0';
-  var DATA_VERSION = 1;
+  var APP_VERSION = '2.0.0';
+  var DATA_VERSION = 2;
   var BACKUP_FORMAT = 'eclat-ipl-sauvegarde';
   var MAINTENANCE_STEPS = [14, 21, 30, 45, 60];
   var EXTEND_WEEKS = 2;
@@ -252,12 +252,43 @@
     return worst ? { ok: false, gap: worst.gap, date: worst.date, minGapDays: p.minGapDays } : { ok: true };
   }
 
+    // ---------- Indisponibilités et événements personnels
+    function normalizeEvent(e) {
+      e = clone(e) || {};
+      if (!isISO(e.start) || !isISO(e.end) || e.end < e.start) throw new Error('Dates de l’événement invalides.');
+      var types = ['absence','soleil','bronzage','plage','personnel'];
+      return { id: e.id || uid('event'), type: types.indexOf(e.type) >= 0 ? e.type : 'personnel',
+        title: String(e.title || 'Événement'), start: e.start, end: e.end,
+        note: String(e.note || ''), blocks: e.blocks !== false && e.type === 'absence',
+        createdAt: e.createdAt || new Date().toISOString() };
+    }
+    function eventOn(e, date) { return e.start <= date && e.end >= date; }
+    function blockedOn(events, date) { return (events || []).some(function(e){return e.blocks && eventOn(e,date);}); }
+    function nextAvailable(date, events) {
+      var d = date, guard = 0;
+      while (blockedOn(events,d) && guard++ < 5000) d = addDays(d,1);
+      return d;
+    }
+    function solarPrecautions(sessions, date) {
+      return (sessions || []).filter(function(s){return s.date <= date && date <= addDays(s.date,2);})
+        .map(function(s){return {zoneId:s.zoneId, sessionDate:s.date};});
+    }
+    function eventWarnings(e, sessions) {
+      var out=[];
+      if (['soleil','plage','bronzage'].indexOf(e.type)>=0) {
+        if (solarPrecautions(sessions,e.start).length) out.push('Exposition prévue pendant les 48 h de précaution après une séance.');
+        if (e.type === 'bronzage') out.push('Après un bronzage, attends au moins 2 semaines avant de reprendre l’IPL et vérifie la notice.');
+        if (e.type === 'plage') out.push('La plage peut impliquer une exposition UV : évite de traiter une peau bronzée ou irritée.');
+      }
+      return out;
+    }
   // ---------- Planning
-  function projectZone(zone, sessions, settings, today, until) {
+  function projectZone(zone, sessions, settings, today, until, events) {
     var out = [], d = nextDue(zone, sessions, settings), guard = 0;
     if (!d) return out;
     if (d < today) d = today; // séance en retard : on la place aujourd'hui, sans rattrapage
-    while (d <= until && guard++ < 1000) { out.push(d); d = addDays(d, intervalAt(zone, d, settings)); }
+    d = nextAvailable(d, events);
+    while (d <= until && guard++ < 1000) { out.push(d); d = nextAvailable(addDays(d, intervalAt(zone, d, settings)), events); }
     return out;
   }
   // Renvoie { 'AAAA-MM-JJ': [{zoneId, status:'fait'|'prevu'|'rate', sessionId?}] }
@@ -280,7 +311,7 @@
       if (z.status !== 'active') return;
       var n = nextDue(z, state.sessions, state.settings);
       if (n && n < today) add(n, z.id, 'rate', { late: true });
-      if (to >= today) projectZone(z, state.sessions, state.settings, today, to).forEach(function (d) { add(d, z.id, 'prevu'); });
+      if (to >= today) projectZone(z, state.sessions, state.settings, today, to, state.events).forEach(function (d) { add(d, z.id, 'prevu'); });
     });
     return map;
   }
@@ -289,7 +320,7 @@
     var until = addDays(today, horizonDays), byDate = {};
     state.zones.forEach(function (z) {
       if (z.status !== 'active') return;
-      projectZone(z, state.sessions, state.settings, today, until).forEach(function (d) {
+      projectZone(z, state.sessions, state.settings, today, until, state.events).forEach(function (d) {
         (byDate[d] = byDate[d] || []).push({ id: z.id, name: z.name, level: z.level, order: z.order });
       });
     });
@@ -336,7 +367,7 @@
     } else {
       var extend = null;
       if ((ph === 'attaque' || ph === 'consolidation') && wk > 6 && (last.regrowth === 'pareil' || last.regrowth === 'plus')) {
-        var canUp = last.pain <= 2 && (last.reaction === 'aucune' || last.reaction === 'legere') && last.level < 5;
+        var canUp = last.pain <= 2 && last.reaction === 'aucune' && last.level < 5;
         extend = { id: 'extend:' + last.id, type: 'extend',
           title: 'Prolonger la phase ' + phName[ph] + ' de ' + EXTEND_WEEKS + ' semaines' + (canUp ? ' et passer au niveau ' + (last.level + 1) : ''),
           reason: 'En semaine ' + wk + ', la repousse est encore « ' + regrowthLabel(last.regrowth) + ' » : la zone a besoin de plus de temps. Vérifie aussi ta technique (rasage de près, fenêtre bien à plat, flashs bien répartis)' +
@@ -433,13 +464,14 @@
   // ---------- Sauvegarde, restauration, migrations
   var MIGRATIONS = {
     // 0 → 1 : sauvegarde sans numéro de version (sécurité pour d'éventuels anciens fichiers)
-    0: function (o) { o.zones = o.zones || []; o.sessions = o.sessions || []; o.settings = o.settings || {}; }
-    // Exemple futur : 1: function (o) { ... passage aux données v2 ... }
+    0: function (o) { o.zones = o.zones || []; o.sessions = o.sessions || []; o.settings = o.settings || {}; },
+      1: function (o) { o.events = o.events || []; }
   };
   function normalizeState(o) {
     return { dataVersion: DATA_VERSION, settings: normalizeSettings(o.settings),
       zones: (o.zones || []).map(normalizeZone),
-      sessions: (o.sessions || []).map(normalizeSession).filter(function (s) { return validateSession(s).length === 0; }) };
+      sessions: (o.sessions || []).map(normalizeSession).filter(function (s) { return validateSession(s).length === 0; }),
+      events: (o.events || []).map(normalizeEvent) };
   }
   function migrateData(obj) {
     var o = clone(obj) || {}, v = Number(o.dataVersion || 0);
@@ -449,7 +481,7 @@
   }
   function makeBackup(state, meta) {
     return { format: BACKUP_FORMAT, dataVersion: DATA_VERSION, appVersion: APP_VERSION, exportedAt: new Date().toISOString(),
-      settings: state.settings, zones: state.zones, sessions: state.sessions, meta: meta || {} };
+      settings: state.settings, zones: state.zones, sessions: state.sessions, events: state.events || [], meta: meta || {} };
   }
   function parseBackup(text) {
     var o;
@@ -471,6 +503,7 @@
     dayPlan: dayPlan, planDays: planDays, levelSuggestion: levelSuggestion, proposalsFor: proposalsFor,
     applyProposal: applyProposal, dismissProposal: dismissProposal, regrowthLabel: regrowthLabel,
     icsEscape: icsEscape, foldLine: foldLine, buildICS: buildICS, daySignature: daySignature, icsChanged: icsChanged,
-    normalizeState: normalizeState, migrateData: migrateData, makeBackup: makeBackup, parseBackup: parseBackup
+    normalizeState: normalizeState, migrateData: migrateData, makeBackup: makeBackup, parseBackup: parseBackup,
+    normalizeEvent: normalizeEvent, eventOn: eventOn, blockedOn: blockedOn, nextAvailable: nextAvailable, solarPrecautions: solarPrecautions, eventWarnings: eventWarnings
   };
 })(typeof window !== 'undefined' ? window : globalThis);

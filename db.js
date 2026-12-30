@@ -2,7 +2,7 @@
    Règle d'or : on ajoute des tables, on n'en supprime jamais. */
 (function (root) {
   'use strict';
-  var DB_SCHEMA = 1;
+  var DB_SCHEMA = 2;
   var db = null, dbName = 'eclat-ipl';
 
   function req(r) { return new Promise(function (res, rej) { r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
@@ -17,6 +17,7 @@
         if (!d.objectStoreNames.contains('zones')) d.createObjectStore('zones', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' }).createIndex('zoneId', 'zoneId');
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'key' });
+        if (!d.objectStoreNames.contains('events')) d.createObjectStore('events', { keyPath: 'id' });
       };
       r.onsuccess = function () { db = r.result; db.onversionchange = function () { db.close(); }; res(db); };
       r.onerror = function () { rej(r.error); };
@@ -32,15 +33,16 @@
   function setMeta(key, value) { return put('meta', { key: key, value: value }); }
 
   async function loadRaw() {
-    var zones = await getAll('zones'), sessions = await getAll('sessions'), metaRows = await getAll('meta'), meta = {};
+    var zones = await getAll('zones'), sessions = await getAll('sessions'), events = await getAll('events'), metaRows = await getAll('meta'), meta = {};
     metaRows.forEach(function (m) { meta[m.key] = m.value; });
-    return { zones: zones, sessions: sessions, meta: meta };
+    return { zones: zones, sessions: sessions, events: events, meta: meta };
   }
   // Remplace zones, séances et réglages en une seule opération (tout ou rien).
   function replaceAll(state, extraMeta) {
-    var t = db.transaction(['zones', 'sessions', 'meta'], 'readwrite');
+    var t = db.transaction(['zones', 'sessions', 'events', 'meta'], 'readwrite');
     var zs = t.objectStore('zones'), ss = t.objectStore('sessions'), ms = t.objectStore('meta');
-    zs.clear(); ss.clear();
+    zs.clear(); ss.clear(); t.objectStore('events').clear();
+    (state.events || []).forEach(function(e){t.objectStore('events').put(e);});
     state.zones.forEach(function (z) { zs.put(z); });
     state.sessions.forEach(function (s) { ss.put(s); });
     ms.put({ key: 'settings', value: state.settings });
