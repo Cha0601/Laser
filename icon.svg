@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FCF3EE"/><stop offset="1" stop-color="#F1D9CC"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF6E8" stop-opacity="1"/>
+      <stop offset="0.55" stop-color="#F6D3B6" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#F1D9CC" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="star" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#E7B282"/><stop offset="0.55" stop-color="#C98552"/><stop offset="1" stop-color="#9A5A33"/>
+    </linearGradient>
+    <linearGradient id="small" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8A5236"/><stop offset="1" stop-color="#5E3524"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="500" cy="530" r="330" fill="url(#glow)"/>
+  <!-- éclat principal (flash à 4 branches) -->
+  <path d="M500 175 C 528 400, 560 450, 790 530 C 560 610, 528 660, 500 885 C 472 660, 440 610, 210 530 C 440 450, 472 400, 500 175 Z" fill="url(#star)"/>
+  <path d="M500 300 C 515 450, 535 480, 640 530 C 535 580, 515 610, 500 760 C 485 610, 465 580, 360 530 C 465 480, 485 450, 500 300 Z" fill="#FFF3E6" opacity=".35"/>
+  <!-- petits éclats -->
+  <path d="M760 205 C 768 262, 778 272, 835 280 C 778 288, 768 298, 760 355 C 752 298, 742 288, 685 280 C 742 272, 752 262, 760 205 Z" fill="url(#small)"/>
+  <path d="M265 735 C 271 773, 277 779, 315 785 C 277 791, 271 797, 265 835 C 259 797, 253 791, 215 785 C 253 779, 259 773, 265 735 Z" fill="#C98552" opacity=".85"/>
+</svg>

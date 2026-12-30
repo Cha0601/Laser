@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Éclat · tests</title><link rel="icon" type="image/svg+xml" href="icon.svg"><link rel="stylesheet" href="styles.css">
+<style>.t{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.t b{width:22px}.t.ko{color:var(--late)}.grp{font-weight:700;margin-top:14px;color:var(--accent)}#sum{font-size:22px;font-weight:700}</style>
+</head><body><div class="app" style="display:block;max-width:820px">
+<a class="back" href="./">‹ Retour à l'appli</a>
+<header class="page-head"><div class="eyebrow">Éclat</div><h1>Page de tests</h1></header>
+<section class="card"><div id="sum">Tests en cours…</div><p class="muted sm" id="ver"></p>
+<p class="muted sm">Ces tests vérifient les calculs (dates, phases, adaptation, export .ics, sauvegarde/restauration). Le test de stockage utilise une base séparée : tes vraies données ne sont pas touchées.</p></section>
+<section class="card" id="list"></section></div>
+<script src="data.js"></script><script src="core.js"></script><script src="db.js"></script><script src="tests.js"></script>
+<script>
+(async function(){
+  document.getElementById('ver').textContent='Version de l\'appli : '+Core.APP_VERSION+' · version des données : '+Core.DATA_VERSION;
+  var list=document.getElementById('list'), last='';
+  var res=await EclatTests.run(function(r){
+    if(r.group!==last){last=r.group;var g=document.createElement('div');g.className='grp';g.textContent=r.group;list.appendChild(g);}
+    var d=document.createElement('div');d.className='t'+(r.ok?'':' ko');d.innerHTML='<b>'+(r.ok?'✅':'❌')+'</b><div>'+r.name+(r.ok?'':'<br><small>'+r.err.replace(/</g,'&lt;')+'</small>')+'</div>';list.appendChild(d);
+  });
+  var okN=res.filter(function(r){return r.ok}).length;
+  var s=document.getElementById('sum');s.textContent=(okN===res.length?'✅ ':'❌ ')+okN+' / '+res.length+' tests réussis';s.dataset.done='1';
+})();
+</script></body></html>

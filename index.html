@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Éclat</title>
+<meta name="description" content="Suivi personnel des séances d'épilation IPL, zone par zone.">
+<meta name="theme-color" content="#F7F1ED" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171312" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Éclat">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" aria-label="Navigation">
+    <div class="brand"><img src="icon-192.png" alt=""><div><b>Éclat</b><span class="appver"></span></div></div>
+    <button data-nav="today"><span>☀︎</span>Aujourd'hui</button>
+    <button data-nav="calendar"><span>▦</span>Calendrier</button>
+    <button data-nav="zones"><span>◎</span>Zones</button>
+    <button data-nav="conseils"><span>✦</span>Conseils</button>
+    <button data-nav="reglages"><span>⚙︎</span>Réglages</button>
+  </nav>
+  <main id="main"><p class="muted center">Chargement…</p></main>
+</div>
+<nav class="tabbar" aria-label="Navigation">
+  <button data-nav="today"><span>☀︎</span>Aujourd'hui</button>
+  <button data-nav="calendar"><span>▦</span>Calendrier</button>
+  <button data-nav="zones"><span>◎</span>Zones</button>
+  <button data-nav="conseils"><span>✦</span>Conseils</button>
+  <button data-nav="reglages"><span>⚙︎</span>Réglages</button>
+</nav>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
